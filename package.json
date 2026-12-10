@@ -79,7 +79,7 @@
     "prettier": "3.10.2",
     "prettier-plugin-pkg": "0.22.1",
     "publint": "0.3.25",
-    "semantic-release": "26.0.1",
+    "semantic-release": "26.0.2",
     "tinybench": "6.2.5",
     "tsdown": "0.23.8",
     "typescript": "6.0.3",
