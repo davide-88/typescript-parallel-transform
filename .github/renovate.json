@@ -6,6 +6,8 @@
   "commitMessageAction": "⬆️ update",
   "commitMessageTopic": "{{depName}}",
   "automerge": false,
+  "automergeStrategy": "squash",
+  "platformAutomerge": true,
   "vulnerabilityAlerts": {
     "enabled": true,
     "labels": ["Security", "Type: Critical"]
@@ -15,6 +17,32 @@
   "prConcurrentLimit": 12,
   "prHourlyLimit": 12,
   "packageRules": [
+    {
+      "description": "Stable dev tooling: automerge minor and patch",
+      "matchDepTypes": ["devDependencies"],
+      "matchUpdateTypes": ["minor", "patch"],
+      "matchCurrentVersion": "!/^0\\./",
+      "automerge": true
+    },
+    {
+      "description": "0.x tooling (e.g. tsdown, which shapes the published bundle): patch only",
+      "matchDepTypes": ["devDependencies"],
+      "matchUpdateTypes": ["patch"],
+      "matchCurrentVersion": "/^0\\./",
+      "automerge": true
+    },
+    {
+      "description": "pnpm, pinned through the packageManager field",
+      "matchDepTypes": ["packageManager"],
+      "matchUpdateTypes": ["minor", "patch"],
+      "automerge": true
+    },
+    {
+      "description": "GitHub Actions",
+      "matchManagers": ["github-actions"],
+      "matchUpdateTypes": ["minor", "patch", "digest"],
+      "automerge": true
+    },
     {
       "groupName": "@types",
       "matchUpdateTypes": ["minor", "patch"],
