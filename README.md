@@ -169,6 +169,18 @@ pnpm build:bundle && node bench/compare.ts \
   --base <path to another lib/index.mjs> --head ./lib/index.mjs --out compare.json
 ```
 
+### Comparison with `parallel-transform`
+
+`pnpm bench:vs` runs the same scenarios against the
+[`parallel-transform`](https://www.npmjs.com/package/parallel-transform) npm
+package through an adapter (`bench/adapters/parallel-transform.ts`), with both
+sides pinned to `maxConcurrency: 16` and the same interleaved-rounds method as
+`bench:compare`. The `parallel-transform` package has no rate limiting, so the
+`*-rate-limited` scenarios are skipped, and it has no promise API, so the
+adapter wraps promises exactly like `promisifiedParallelTransform`. Results are
+written to `vs-parallel-transform.json` (git-ignored) and printed as a markdown
+table.
+
 Pull requests to `development` run the same scenarios on Node 22, 24 and 26 for
 both the base branch and the PR in the same job. A comment on the PR shows ops/s
 for each side and flags scenarios that are more than 20% slower (or faster). It

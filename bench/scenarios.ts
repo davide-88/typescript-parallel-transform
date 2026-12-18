@@ -8,11 +8,15 @@ import { pipeline } from 'node:stream/promises';
 
 import type * as Library from '../src/index.ts';
 
-export type Lib = typeof Library;
+/** The library under test; `capabilities` lets adapters opt out of unsupported features. */
+export type Lib = typeof Library & { capabilities?: { rateLimit: boolean } };
 
 export type Scenario = { name: string; fn: () => Promise<void> };
 
 export const CHUNKS = Array.from({ length: 10_000 }, (_, i) => i);
+
+// Both sides are pinned to the same concurrency: defaults differ between libraries.
+export const MAX_CONCURRENCY = 16;
 
 // Never reached, so the rate limiter's bookkeeping is measured, not its waits.
 export const RATE_LIMIT = { maxPerWindow: 1e9, windowMs: 1_000 };
@@ -29,10 +33,21 @@ export const callbackMicrotask = (
   done: TransformCallback,
 ): void => queueMicrotask(() => done(null, chunk * 2));
 
+export const callbackImmediate = (
+  chunk: number,
+  _: BufferEncoding,
+  done: TransformCallback,
+): void => {
+  setImmediate(() => done(null, chunk * 2));
+};
+
 export const promisedSync = (chunk: number): number => chunk * 2;
 
 export const promisedMicrotask = async (chunk: number): Promise<number> =>
   chunk * 2;
+
+export const promisedImmediate = (chunk: number): Promise<number> =>
+  new Promise(resolve => setImmediate(() => resolve(chunk * 2)));
 
 /** A destination that discards its input, so only the transform is measured. */
 export const createDiscardingSink = (): Writable =>
@@ -53,6 +68,7 @@ export const createStreamOptions = (
 ) => ({
   objectMode: true,
   ordered,
+  maxConcurrency: MAX_CONCURRENCY,
   ...(rateLimited && { rateLimit: RATE_LIMIT }),
 });
 
@@ -82,6 +98,9 @@ export const createCallbackScenarios = (
     createScenario('callback/microtask', ordered, () =>
       parallelTransform({ ...plain, transform: callbackMicrotask }),
     ),
+    createScenario('callback/immediate', ordered, () =>
+      parallelTransform({ ...plain, transform: callbackImmediate }),
+    ),
     createScenario('callback/sync-rate-limited', ordered, () =>
       parallelTransform({ ...rateLimited, transform: callbackSync }),
     ),
@@ -101,6 +120,9 @@ export const createPromisifiedScenarios = (
     createScenario('promisified/microtask', ordered, () =>
       promisifiedParallelTransform({ ...plain, transform: promisedMicrotask }),
     ),
+    createScenario('promisified/immediate', ordered, () =>
+      promisifiedParallelTransform({ ...plain, transform: promisedImmediate }),
+    ),
     createScenario('promisified/sync-rate-limited', ordered, () =>
       promisifiedParallelTransform({
         ...rateLimited,
@@ -110,8 +132,16 @@ export const createPromisifiedScenarios = (
   ];
 };
 
+const isRateLimited = ({ name }: Scenario): boolean =>
+  name.includes('rate-limited');
+
 export const createScenarios = (lib: Lib): Scenario[] =>
-  [false, true].flatMap(ordered => [
-    ...createCallbackScenarios(lib, ordered),
-    ...createPromisifiedScenarios(lib, ordered),
-  ]);
+  [false, true]
+    .flatMap(ordered => [
+      ...createCallbackScenarios(lib, ordered),
+      ...createPromisifiedScenarios(lib, ordered),
+    ])
+    .filter(
+      scenario =>
+        lib.capabilities?.rateLimit !== false || !isRateLimited(scenario),
+    );

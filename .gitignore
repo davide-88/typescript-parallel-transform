@@ -40,3 +40,4 @@ lib
 ## benchmark output
 bench-results/
 compare-*.json
+vs-parallel-transform.json

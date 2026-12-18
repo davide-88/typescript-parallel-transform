@@ -554,3 +554,89 @@ describe('Given OrderedParallelTransform', () => {
     }
   });
 });
+
+describe('Given OrderedParallelTransform with many pending results', () => {
+  describe('When thousands of results are pending at once', () => {
+    it('should still push every result in input order', async () => {
+      const total = 3000; // far more than maxConcurrency would normally allow
+      const pending: (() => void)[] = [];
+      const result: number[] = [];
+
+      await pipeline(
+        Readable.from(Array.from({ length: total }, (_, i) => i)),
+        new OrderedParallelTransform({
+          objectMode: true,
+          maxConcurrency: Infinity,
+          transform: (
+            chunk: number,
+            _: BufferEncoding,
+            done: TransformCallback,
+          ) => {
+            pending.push(() => done(null, chunk * 2));
+            // Resolve everything in reverse, only once all chunks are in flight.
+            if (pending.length === total) {
+              setImmediate(() =>
+                pending.reverse().forEach(resolve => resolve()),
+              );
+            }
+          },
+        }),
+        collect(result),
+      );
+
+      deepEqual(
+        result,
+        Array.from({ length: total }, (_, i) => i * 2),
+      );
+    });
+  });
+
+  describe('When maxConcurrency is not a power of two and results complete out of order', () => {
+    it('should keep order when completions interleave across many chunks', async () => {
+      const total = 500;
+      const result: number[] = [];
+
+      await pipeline(
+        Readable.from(Array.from({ length: total }, (_, i) => i)),
+        new OrderedParallelTransform({
+          objectMode: true,
+          maxConcurrency: 3,
+          transform: (
+            chunk: number,
+            _: BufferEncoding,
+            done: TransformCallback,
+          ) => {
+            // Later chunks of each trio finish first.
+            const delay = chunk % 3 === 0 ? 3 : chunk % 3 === 1 ? 2 : 0;
+            setTimeout(() => done(null, chunk), delay);
+          },
+        }),
+        collect(result),
+      );
+
+      deepEqual(
+        result,
+        Array.from({ length: total }, (_, i) => i),
+      );
+    });
+  });
+
+  describe('When a transform resolves with undefined', () => {
+    it('should push undefined in its place and keep order', async () => {
+      const result: unknown[] = [];
+      await pipeline(
+        Readable.from([1, 2, 3]),
+        new OrderedParallelTransform({
+          objectMode: true,
+          transform: (
+            chunk: number,
+            _: BufferEncoding,
+            done: TransformCallback,
+          ) => setImmediate(() => done(null, chunk === 2 ? undefined : chunk)),
+        }),
+        collect(result),
+      );
+      deepEqual(result, [1, undefined, 3]);
+    });
+  });
+});

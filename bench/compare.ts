@@ -9,6 +9,8 @@ import type { RunResult } from './run.ts';
 export type Comparison = {
   node: string;
   rounds: number;
+  baseLabel?: string;
+  headLabel?: string;
   results: { name: string; base: number; head: number; delta: number }[];
 };
 
@@ -21,19 +23,28 @@ const median = (values: number[]): number => {
 };
 
 const {
-  values: { base, head, rounds = '3', out },
+  values: {
+    base,
+    head,
+    rounds = '3',
+    out,
+    'base-label': baseLabel,
+    'head-label': headLabel,
+  },
 } = parseArgs({
   options: {
     base: { type: 'string' },
     head: { type: 'string' },
     rounds: { type: 'string' },
     out: { type: 'string' },
+    'base-label': { type: 'string' },
+    'head-label': { type: 'string' },
   },
 });
 
 if (!base || !head || !out) {
   console.error(
-    'Usage: node bench/compare.ts --base <lib> --head <lib> [--rounds 3] --out <file>',
+    'Usage: node bench/compare.ts --base <lib> --head <lib> [--rounds 3] [--base-label <text>] [--head-label <text>] --out <file>',
   );
   process.exit(1);
 }
@@ -74,11 +85,16 @@ rmSync(tmp, { recursive: true, force: true });
 const comparison: Comparison = {
   node: process.version,
   rounds: Number(rounds),
-  results: [...samples.head.keys()].map(name => {
-    const baseHz = median(samples.base.get(name) ?? []);
-    const headHz = median(samples.head.get(name) ?? []);
-    return { name, base: baseHz, head: headHz, delta: headHz / baseHz - 1 };
-  }),
+  ...(baseLabel && { baseLabel }),
+  ...(headLabel && { headLabel }),
+  // Only scenarios both sides ran: a library may lack a feature (e.g. rate limiting).
+  results: [...samples.head.keys()]
+    .filter(name => samples.base.has(name))
+    .map(name => {
+      const baseHz = median(samples.base.get(name) ?? []);
+      const headHz = median(samples.head.get(name) ?? []);
+      return { name, base: baseHz, head: headHz, delta: headHz / baseHz - 1 };
+    }),
 };
 writeFileSync(out, JSON.stringify(comparison, null, 2));
 console.log(

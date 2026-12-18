@@ -1,10 +1,13 @@
-import { deepEqual, equal, ok, rejects } from 'node:assert/strict';
-import { Transform, Writable } from 'node:stream';
+import { deepEqual, equal, ok, rejects, throws } from 'node:assert/strict';
+import { Readable, Transform, Writable } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
 import { describe, it } from 'node:test';
 
 import * as library from '../src/index.ts';
 
+import * as parallelTransformAdapter from './adapters/parallel-transform.ts';
 import {
+  callbackImmediate,
   callbackMicrotask,
   callbackSync,
   CHUNKS,
@@ -14,6 +17,8 @@ import {
   createScenarioName,
   createScenarios,
   createStreamOptions,
+  MAX_CONCURRENCY,
+  promisedImmediate,
   promisedMicrotask,
   promisedSync,
   RATE_LIMIT,
@@ -24,9 +29,11 @@ import {
 const EXPECTED_VARIANTS = [
   'callback/sync',
   'callback/microtask',
+  'callback/immediate',
   'callback/sync-rate-limited',
   'promisified/sync',
   'promisified/microtask',
+  'promisified/immediate',
   'promisified/sync-rate-limited',
 ];
 
@@ -70,6 +77,25 @@ describe('Given the benchmark transform functions', () => {
       deepEqual(results, []);
       await Promise.resolve();
       deepEqual(results, [[null, 42]]);
+    });
+  });
+
+  describe('When callbackImmediate is called', () => {
+    it('should call done with the doubled chunk only after setImmediate', async () => {
+      const results: unknown[][] = [];
+      callbackImmediate(21, 'utf8', (...args) => results.push(args));
+      await Promise.resolve();
+      deepEqual(results, []);
+      await new Promise(resolve => setImmediate(resolve));
+      deepEqual(results, [[null, 42]]);
+    });
+  });
+
+  describe('When promisedImmediate is called', () => {
+    it('should resolve to the doubled chunk', async () => {
+      const result = promisedImmediate(21);
+      ok(result instanceof Promise);
+      equal(await result, 42);
     });
   });
 
@@ -171,6 +197,7 @@ describe('Given createStreamOptions', () => {
       deepEqual(createStreamOptions(true, false), {
         objectMode: true,
         ordered: true,
+        maxConcurrency: MAX_CONCURRENCY,
       });
       ok(!('rateLimit' in createStreamOptions(false, false)));
     });
@@ -181,6 +208,7 @@ describe('Given createStreamOptions', () => {
       deepEqual(createStreamOptions(false, true), {
         objectMode: true,
         ordered: false,
+        maxConcurrency: MAX_CONCURRENCY,
         rateLimit: RATE_LIMIT,
       });
     });
@@ -199,7 +227,7 @@ describe('Given createScenarioName', () => {
 
 describe('Given createCallbackScenarios', () => {
   describe('When ordered is false', () => {
-    it('should create the three callback scenarios using parallelTransform', async () => {
+    it('should create the four callback scenarios using parallelTransform', async () => {
       const calls: RecordedCall[] = [];
       const scenarios = createCallbackScenarios(
         createRecordingLib(calls),
@@ -210,6 +238,7 @@ describe('Given createCallbackScenarios', () => {
         [
           'callback/sync/unordered',
           'callback/microtask/unordered',
+          'callback/immediate/unordered',
           'callback/sync-rate-limited/unordered',
         ],
       );
@@ -219,19 +248,24 @@ describe('Given createCallbackScenarios', () => {
       }
       deepEqual(
         calls.map(({ factory }) => factory),
-        Array(3).fill('parallelTransform'),
+        Array(4).fill('parallelTransform'),
       );
       deepEqual(
         calls.map(({ options }) => options.transform),
-        [callbackSync, callbackMicrotask, callbackSync],
+        [callbackSync, callbackMicrotask, callbackImmediate, callbackSync],
       );
       deepEqual(
         calls.map(({ options }) => options.ordered),
-        [false, false, false],
+        [false, false, false, false],
       );
       deepEqual(
         calls.map(({ options }) => options.rateLimit),
-        [undefined, undefined, RATE_LIMIT],
+        [undefined, undefined, undefined, RATE_LIMIT],
+      );
+      ok(
+        calls.every(
+          ({ options }) => options.maxConcurrency === MAX_CONCURRENCY,
+        ),
       );
     });
   });
@@ -252,7 +286,7 @@ describe('Given createCallbackScenarios', () => {
 
 describe('Given createPromisifiedScenarios', () => {
   describe('When ordered is false', () => {
-    it('should create the three promisified scenarios using promisifiedParallelTransform', async () => {
+    it('should create the four promisified scenarios using promisifiedParallelTransform', async () => {
       const calls: RecordedCall[] = [];
       const scenarios = createPromisifiedScenarios(
         createRecordingLib(calls),
@@ -263,6 +297,7 @@ describe('Given createPromisifiedScenarios', () => {
         [
           'promisified/sync/unordered',
           'promisified/microtask/unordered',
+          'promisified/immediate/unordered',
           'promisified/sync-rate-limited/unordered',
         ],
       );
@@ -272,15 +307,15 @@ describe('Given createPromisifiedScenarios', () => {
       }
       deepEqual(
         calls.map(({ factory }) => factory),
-        Array(3).fill('promisifiedParallelTransform'),
+        Array(4).fill('promisifiedParallelTransform'),
       );
       deepEqual(
         calls.map(({ options }) => options.transform),
-        [promisedSync, promisedMicrotask, promisedSync],
+        [promisedSync, promisedMicrotask, promisedImmediate, promisedSync],
       );
       deepEqual(
         calls.map(({ options }) => options.rateLimit),
-        [undefined, undefined, RATE_LIMIT],
+        [undefined, undefined, undefined, RATE_LIMIT],
       );
     });
   });
@@ -311,6 +346,25 @@ describe('Given createScenarios', () => {
     equal(new Set(names).size, names.length, 'names are unique');
   });
 
+  it('should omit rate-limited scenarios for a library without rate limiting', () => {
+    const lib = {
+      ...createRecordingLib([]),
+      capabilities: { rateLimit: false },
+    };
+    const names = createScenarios(lib).map(({ name }) => name);
+    ok(names.length > 0);
+    ok(names.every(name => !name.includes('rate-limited')));
+    equal(names.length, EXPECTED_VARIANTS.length * 2 - 4);
+  });
+
+  it('should keep rate-limited scenarios when the library declares support', () => {
+    const lib = {
+      ...createRecordingLib([]),
+      capabilities: { rateLimit: true },
+    };
+    equal(createScenarios(lib).length, EXPECTED_VARIANTS.length * 2);
+  });
+
   it('should create scenarios that each run against the real library', async () => {
     for (const { fn } of createScenarios(library)) {
       await fn();
@@ -323,5 +377,86 @@ describe('Given createScenarios', () => {
     await scenario!.fn();
     await scenario!.fn();
     equal(calls.length, 2);
+  });
+});
+
+describe('Given the parallel-transform adapter', () => {
+  const adapter = parallelTransformAdapter as unknown as Lib;
+  const expected = CHUNKS.map(chunk => chunk * 2);
+
+  it('should declare that it has no rate limiting', () => {
+    equal(parallelTransformAdapter.capabilities.rateLimit, false);
+  });
+
+  describe('When the callback factory is used', () => {
+    for (const ordered of [true, false]) {
+      it(`should transform every chunk (ordered: ${ordered})`, async () => {
+        const out: number[] = [];
+        await pipeline(
+          Readable.from(CHUNKS),
+          adapter.parallelTransform({
+            ...createStreamOptions(ordered, false),
+            transform: callbackImmediate,
+          }),
+          new Writable({
+            objectMode: true,
+            write(chunk: number, _, done) {
+              out.push(chunk);
+              done();
+            },
+          }),
+        );
+        deepEqual(ordered ? out : out.toSorted((a, b) => a - b), expected);
+      });
+    }
+  });
+
+  describe('When the promisified factory is used', () => {
+    for (const transform of [promisedSync, promisedImmediate]) {
+      it(`should transform every chunk with ${transform.name}`, async () => {
+        const out: number[] = [];
+        await pipeline(
+          Readable.from(CHUNKS),
+          adapter.promisifiedParallelTransform({
+            ...createStreamOptions(true, false),
+            transform,
+          }),
+          new Writable({
+            objectMode: true,
+            write(chunk: number, _, done) {
+              out.push(chunk);
+              done();
+            },
+          }),
+        );
+        deepEqual(out, expected);
+      });
+    }
+
+    it('should propagate a rejected promise as a stream error', async () => {
+      const error = new Error('boom');
+      await rejects(
+        runPipeline(
+          adapter.promisifiedParallelTransform({
+            ...createStreamOptions(true, false),
+            transform: () => Promise.reject(error),
+          }),
+        ),
+        error,
+      );
+    });
+  });
+
+  describe('When a rateLimit is given', () => {
+    it('should throw instead of silently ignoring it', () => {
+      throws(
+        () =>
+          adapter.parallelTransform({
+            ...createStreamOptions(true, true),
+            transform: callbackSync,
+          }),
+        /rateLimit/,
+      );
+    });
   });
 });

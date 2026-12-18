@@ -15,6 +15,8 @@ if (comparisons.length === 0) {
   process.exit(1);
 }
 
+const baseLabel = comparisons[0]!.baseLabel ?? 'base';
+const headLabel = comparisons[0]!.headLabel ?? 'PR';
 const majors = comparisons.map(c => `Node ${parseInt(c.node.slice(1))}`);
 const names = [
   ...new Set(comparisons.flatMap(c => c.results.map(r => r.name))),
@@ -33,11 +35,11 @@ const percent = (delta: number) => {
 };
 
 const lines = [
-  '## Benchmark: base vs. this PR',
+  `## Benchmark: ${baseLabel} vs. ${headLabel === 'PR' ? 'this PR' : headLabel}`,
   '',
-  `Throughput in **operations per second** (higher is better). **Change** is PR vs. base: **positive = faster, negative = slower**. ⚠️ = more than ${REGRESSION_THRESHOLD * 100}% slower, 🚀 = more than ${REGRESSION_THRESHOLD * 100}% faster.`,
+  `Throughput in **operations per second** (higher is better). **Change** is ${headLabel} vs. ${baseLabel}: **positive = faster, negative = slower**. ⚠️ = more than ${REGRESSION_THRESHOLD * 100}% slower, 🚀 = more than ${REGRESSION_THRESHOLD * 100}% faster.`,
   '',
-  `| Scenario | ${majors.map(m => `${m} base (ops/s) | ${m} PR (ops/s) | ${m} change`).join(' | ')} |`,
+  `| Scenario | ${majors.map(m => `${m} ${baseLabel} (ops/s) | ${m} ${headLabel} (ops/s) | ${m} change`).join(' | ')} |`,
   `| --- | ${majors.map(() => '---: | ---: | ---:').join(' | ')} |`,
 ];
 for (const name of names) {
@@ -55,8 +57,8 @@ const regressions = all.filter(r => r.delta < -REGRESSION_THRESHOLD);
 lines.push(
   '',
   regressions.length
-    ? `⚠️ ${regressions.length} of ${all.length} comparison(s) are more than ${REGRESSION_THRESHOLD * 100}% slower than base (marked ⚠️ above).`
-    : `No scenario is more than ${REGRESSION_THRESHOLD * 100}% slower than base.`,
+    ? `⚠️ ${regressions.length} of ${all.length} comparison(s) are more than ${REGRESSION_THRESHOLD * 100}% slower than ${baseLabel} (marked ⚠️ above).`
+    : `No scenario is more than ${REGRESSION_THRESHOLD * 100}% slower than ${baseLabel}.`,
   '',
   `<sub>One operation = a full pipeline of 10,000 chunks (median of ${comparisons[0]!.rounds} interleaved rounds per side, built \`lib/\`). Runs: ${comparisons.map(c => c.node).join(', ')}. Shared CI runners are noisy: treat small deltas as noise and rerun to confirm.</sub>`,
 );
