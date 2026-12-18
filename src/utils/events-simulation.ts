@@ -1,7 +1,7 @@
 import type { TestContext } from 'node:test';
 
 import { LinkedListQueue } from '../queue/linked-list-queue.ts';
-import { Queue } from '../queue/queue.ts';
+import { type Queue } from '../queue/queue.ts';
 
 import { chunk } from './array/chunk.ts';
 
