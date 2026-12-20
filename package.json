@@ -51,10 +51,10 @@
     "build:type-check": "tsc --noEmit",
     "fix:lint:prettier": "prettier --cache --cache-location=.prettiercache --list-different \"./**/*.{html,css,js,cjs,jsx,ts,cts,tsx,md,json}\" --write",
     "format": "pnpm run \"/^format:.*/\"",
-    "format:eslint": "eslint --cache --color ./src/**/* ./bench/**/* --fix",
+    "format:oxlint": "oxlint --fix src bench",
     "format:prettier": "prettier --write --cache --cache-location=.prettiercache --list-different \"./**/*.{html,css,js,cjs,jsx,ts,cts,tsx,md,json}\"",
     "lint": "pnpm run \"/^lint:.*/\"",
-    "lint:eslint": "eslint --cache --color ./src/**/* ./bench/**/*",
+    "lint:oxlint": "oxlint src bench",
     "lint:prettier": "prettier --cache --cache-location=.prettiercache --list-different \"./**/*.{html,css,js,cjs,jsx,ts,cts,tsx,md,json}\"",
     "prepare": "husky",
     "test": "node --test-reporter=spec --test './src/**/*.spec.ts' './src/*.spec.ts' './bench/*.spec.ts'",
@@ -66,24 +66,21 @@
     "@arethetypeswrong/core": "0.18.5",
     "@commitlint/cli": "21.3.0",
     "@commitlint/config-conventional": "21.3.0",
-    "@eslint/js": "10.0.1",
     "@ianvs/prettier-plugin-sort-imports": "4.7.1",
     "@tsconfig/node-lts": "26.0.1",
     "@types/node": "26.6.12",
     "c8": "^12.0.0",
-    "eslint": "10.17.0",
     "fast-glob": "3.3.3",
-    "globals": "17.15.0",
     "husky": "9.1.7",
     "lint-staged": "17.7.0",
+    "oxlint": "1.98.0",
     "prettier": "3.10.3",
     "prettier-plugin-pkg": "0.22.1",
     "publint": "0.3.25",
     "semantic-release": "26.0.2",
     "tinybench": "6.2.5",
     "tsdown": "0.23.10",
-    "typescript": "6.0.3",
-    "typescript-eslint": "8.76.0"
+    "typescript": "7.1.2"
   },
   "publishConfig": {
     "provenance": true
@@ -112,7 +109,7 @@
   },
   "lint-staged": {
     "**/*.{js,cjs,jsx,ts,cts,tsx}": [
-      "pnpm lint:eslint"
+      "pnpm lint:oxlint"
     ],
     "**/*.{html,css,js,cjs,jsx,ts,cts,tsx,md,json}": [
       "pnpm lint:prettier"

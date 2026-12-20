@@ -50,10 +50,10 @@
       "matchPackageNames": ["/^@types//"]
     },
     {
-      "groupName": "eslint",
+      "groupName": "oxlint",
       "matchUpdateTypes": ["minor", "patch"],
       "automerge": true,
-      "matchPackageNames": ["/eslint/", "/^@eslint/"]
+      "matchPackageNames": ["/^oxlint/", "/^@oxlint//"]
     },
     {
       "groupName": "prettier",
