@@ -151,7 +151,7 @@ describe('Given ParallelTransform', () => {
           chunk,
           encoding,
           (...args: Parameters<TransformCallback>) => {
-            order.push(`done-${chunk}`);
+            order.push(`done-${String(chunk)}`);
             done(...args);
           },
         );
@@ -571,7 +571,7 @@ describe('Given ParallelTransform', () => {
       {
         description:
           'When input is an async generator that never yields, it should return []',
-        input: async function* (): AsyncGenerator<number, void> {},
+        input: async function* (this: void): AsyncGenerator<number, void> {},
         eventsDuration: [],
         expected: {
           result: [],
@@ -585,7 +585,7 @@ describe('Given ParallelTransform', () => {
           'When input is an async generator that yields [1] ' +
           'and transform is an async identity that takes 1000ms,' +
           'it should return [1]',
-        input: async function* (): AsyncGenerator<number, void> {
+        input: async function* (this: void): AsyncGenerator<number, void> {
           yield 1;
         },
         eventsDuration: [1000],
@@ -601,7 +601,7 @@ describe('Given ParallelTransform', () => {
           'When input is an async generator that yields [1,2] ' +
           'and transform is an async identity that takes 100ms, 1000ms respectively, ' +
           'it should return [1,2]',
-        input: async function* (): AsyncGenerator<number, void> {
+        input: async function* (this: void): AsyncGenerator<number, void> {
           for (let i = 1; i <= 2; i++) yield i;
         },
         eventsDuration: [100, 1000],
@@ -617,7 +617,7 @@ describe('Given ParallelTransform', () => {
           'When input is an async generator that yields [1,2] ' +
           'and transform is an async identity that takes 1000ms, 100ms respectively, ' +
           'it should return [2,1]',
-        input: async function* (): AsyncGenerator<number, void> {
+        input: async function* (this: void): AsyncGenerator<number, void> {
           for (let i = 1; i <= 2; i++) yield i;
         },
         eventsDuration: [1000, 100],

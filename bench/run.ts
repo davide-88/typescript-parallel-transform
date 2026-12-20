@@ -20,7 +20,7 @@ const {
   },
 });
 
-if (!libPath) {
+if (libPath === undefined) {
   console.error(
     'Usage: node bench/run.ts --lib <path to lib/index.mjs> [--json <out>]',
   );
@@ -59,7 +59,7 @@ console.table(
   })),
 );
 
-if (json) {
+if (json !== undefined) {
   const out: RunResult = { node: process.version, results };
   writeFileSync(json, JSON.stringify(out, null, 2));
 }

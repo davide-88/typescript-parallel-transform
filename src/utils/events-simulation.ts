@@ -51,7 +51,7 @@ export const eventsSimulation = {
   simulate: (
     simulationOptions: EventsSimulationOptions,
     context: TestContext,
-  ) => {
+  ): void => {
     const queue = eventsSimulation.computeTicksAndTimeouts(simulationOptions);
     const first = queue.dequeue();
     if (first === undefined) {

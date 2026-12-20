@@ -31,6 +31,8 @@ export const callbackMicrotask = (
 
 export const promisedSync = (chunk: number): number => chunk * 2;
 
+// Intentionally async without await: measures the promise-returning transform path.
+// oxlint-disable-next-line typescript/require-await
 export const promisedMicrotask = async (chunk: number): Promise<number> =>
   chunk * 2;
 
@@ -47,10 +49,16 @@ export const createDiscardingSink = (): Writable =>
 export const runPipeline = (transform: Transform): Promise<void> =>
   pipeline(Readable.from(CHUNKS), transform, createDiscardingSink());
 
+export type StreamOptions = {
+  objectMode: boolean;
+  ordered: boolean;
+  rateLimit?: typeof RATE_LIMIT;
+};
+
 export const createStreamOptions = (
   ordered: boolean,
   rateLimited: boolean,
-) => ({
+): StreamOptions => ({
   objectMode: true,
   ordered,
   ...(rateLimited && { rateLimit: RATE_LIMIT }),

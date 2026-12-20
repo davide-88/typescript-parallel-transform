@@ -56,6 +56,12 @@
       "matchPackageNames": ["/^oxlint/", "/^@oxlint//"]
     },
     {
+      "description": "oxlint-tsgolint versions track TypeScript (7.1.2000 = TS 7.1.2): update them together and review manually",
+      "groupName": "typescript",
+      "automerge": false,
+      "matchPackageNames": ["typescript", "oxlint-tsgolint"]
+    },
+    {
       "groupName": "prettier",
       "matchUpdateTypes": ["minor", "patch"],
       "automerge": true,

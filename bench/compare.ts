@@ -15,9 +15,7 @@ export type Comparison = {
 const median = (values: number[]): number => {
   const sorted = [...values].sort((a, b) => a - b);
   const mid = Math.floor(sorted.length / 2);
-  return sorted.length % 2
-    ? sorted[mid]!
-    : (sorted[mid - 1]! + sorted[mid]!) / 2;
+  return sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
 };
 
 const {
@@ -31,7 +29,7 @@ const {
   },
 });
 
-if (!base || !head || !out) {
+if (base === undefined || head === undefined || out === undefined) {
   console.error(
     'Usage: node bench/compare.ts --base <lib> --head <lib> [--rounds 3] --out <file>',
   );

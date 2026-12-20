@@ -53,7 +53,9 @@ export const promisifiedParallelTransform = <Input, Output>(
             .then(projected => {
               done(null, projected);
             })
-            .catch(e => done(e));
+            .catch((error: unknown) => {
+              done(error as Error | null | undefined);
+            });
           return;
         }
         done(null, transformed);
