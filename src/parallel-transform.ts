@@ -22,7 +22,7 @@ export class ParallelTransform extends Transform {
   };
   protected readonly _maxConcurrency: number;
   protected readonly _rateLimiter: FixedWindowRateLimiter | undefined;
-  /** Counts chunks accepted into the pipeline (queued or actively processing). */
+  /** Counts transforms accepted and not finished yet (waiting for the rate limiter or running). */
   protected inflight: number = 0;
   protected readonly callbacks: {
     flush: TransformCallback | undefined;
@@ -80,6 +80,13 @@ export class ParallelTransform extends Transform {
         encoding,
         this.onUserTransformComplete(),
       );
+      // Checked once the transform has started, so a chunk waiting for the
+      // rate limiter holds back the next one instead of piling up behind it.
+      if (this.isReadyForNextChunk()) {
+        done();
+      } else {
+        this.callbacks.transform = done;
+      }
     };
 
     if (this._rateLimiter) {
@@ -87,12 +94,11 @@ export class ParallelTransform extends Transform {
     } else {
       startUserTransform();
     }
+  }
 
-    if (this.inflight < this._maxConcurrency) {
-      done();
-    } else {
-      this.callbacks.transform = done;
-    }
+  /** Whether a new chunk can be accepted while the current ones are pending. */
+  protected isReadyForNextChunk(): boolean {
+    return this.inflight < this._maxConcurrency;
   }
 
   _destroy(
@@ -124,7 +130,7 @@ export class ParallelTransform extends Transform {
         this.emit('error', error);
         return;
       }
-      if (this.callbacks.transform) {
+      if (this.callbacks.transform && this.isReadyForNextChunk()) {
         const done = this.callbacks.transform;
         this.callbacks.transform = undefined;
         done(error, data);
