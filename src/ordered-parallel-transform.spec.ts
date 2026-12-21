@@ -538,7 +538,10 @@ describe('Given OrderedParallelTransform', () => {
           }),
           collect(result),
         );
-        eventsSimulation.simulate({ eventsDuration, maxConcurrency }, context);
+        eventsSimulation.simulate(
+          { eventsDuration, maxConcurrency, ordered: true },
+          context,
+        );
         await pipelinePromise;
         deepEqual(result, expected.result);
         equal(transformMock.mock.callCount(), expected.transform.callCount);

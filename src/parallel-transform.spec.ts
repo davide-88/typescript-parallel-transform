@@ -659,7 +659,10 @@ describe('Given ParallelTransform', () => {
           }),
           collect(result),
         );
-        eventsSimulation.simulate({ eventsDuration, maxConcurrency }, context);
+        eventsSimulation.simulate(
+          { eventsDuration, maxConcurrency, ordered: false },
+          context,
+        );
         await pipelinePromise;
         deepEqual(result, expected.result);
         equal(transformMock.mock.callCount(), expected.transform.callCount);
