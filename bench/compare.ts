@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 
+import { isMissing } from './is-missing.ts';
 import type { RunResult } from './run.ts';
 
 export type Comparison = {
@@ -34,7 +35,7 @@ const {
   },
 });
 
-if (base === undefined || head === undefined || out === undefined) {
+if (isMissing(base) || isMissing(head) || isMissing(out)) {
   console.error(
     'Usage: node bench/compare.ts --base <lib> --head <lib> [--rounds 3] --out <file>',
   );

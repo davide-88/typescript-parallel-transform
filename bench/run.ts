@@ -4,6 +4,7 @@ import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { Bench } from 'tinybench';
 
+import { isMissing } from './is-missing.ts';
 import { createScenarios, type Lib } from './scenarios.ts';
 
 export type RunResult = {
@@ -20,7 +21,7 @@ const {
   },
 });
 
-if (libPath === undefined) {
+if (isMissing(libPath) || json === '') {
   console.error(
     'Usage: node bench/run.ts --lib <path to lib/index.mjs> [--json <out>]',
   );
