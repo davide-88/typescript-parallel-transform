@@ -244,8 +244,8 @@ describe('Given createCallbackScenarios', () => {
         true,
       );
       ok(scenarios.every(({ name }) => name.endsWith('/ordered')));
-      await scenarios[0]!.fn();
-      equal(calls[0]!.options.ordered, true);
+      await scenarios[0].fn();
+      equal(calls[0]?.options.ordered, true);
     });
   });
 });
@@ -293,8 +293,8 @@ describe('Given createPromisifiedScenarios', () => {
         true,
       );
       ok(scenarios.every(({ name }) => name.endsWith('/ordered')));
-      await scenarios[0]!.fn();
-      equal(calls[0]!.options.ordered, true);
+      await scenarios[0].fn();
+      equal(calls[0]?.options.ordered, true);
     });
   });
 });
@@ -320,8 +320,8 @@ describe('Given createScenarios', () => {
   it('should create a fresh transform on every run of the same scenario', async () => {
     const calls: RecordedCall[] = [];
     const [scenario] = createScenarios(createRecordingLib(calls));
-    await scenario!.fn();
-    await scenario!.fn();
+    await scenario.fn();
+    await scenario.fn();
     equal(calls.length, 2);
   });
 });

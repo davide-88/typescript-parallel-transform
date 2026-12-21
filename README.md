@@ -72,6 +72,35 @@ The elapsed time is around 1 second because it processed 10 items concurrently
 and the slowest took 1 second to be processed. Moreover the order of the items
 in the result array is equal to the input one.
 
+#### Concurrency and memory
+
+To preserve the order, a result that is ready before the ones that precede it
+has to be held in an internal queue until they are ready too. If a new chunk
+were accepted every time a transform finished, a single slow chunk followed by
+many fast ones would make that queue grow with the length of the stream.
+
+To keep memory bounded, `OrderedParallelTransform` is designed to cap the number
+of results it holds at `maxConcurrency`: it accepts a new chunk only once a
+finished transform lets at least one result be pushed in order. A fast transform
+that finishes before a slower one received earlier therefore does not free its
+slot right away:
+
+```
+maxConcurrency: 2, transform durations: 1000ms, 200ms, 100ms
+
+ParallelTransform          the third chunk starts at 200ms  → done at 1000ms
+OrderedParallelTransform   the third chunk starts at 1000ms → done at 1100ms
+```
+
+As a result, when transform durations vary a lot, the effective concurrency can
+be lower than `maxConcurrency`, and the total time longer than with
+`ParallelTransform`.
+
+> **Known issue:** the cap is currently not exact. The number of held results
+> does not grow with the length of the stream, but it can exceed
+> `maxConcurrency`. See
+> [#598](https://github.com/davide-88/typescript-parallel-transform/issues/598).
+
 ### Rate-limited ParallelTransform
 
 Usage example:

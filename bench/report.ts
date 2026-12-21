@@ -10,7 +10,8 @@ const comparisons = process.argv
   .map(file => JSON.parse(readFileSync(file, 'utf8')) as Comparison)
   .sort((a, b) => parseInt(a.node.slice(1)) - parseInt(b.node.slice(1)));
 
-if (comparisons.length === 0) {
+const [firstComparison] = comparisons;
+if (firstComparison === undefined) {
   console.error('Usage: node bench/report.ts <compare-*.json>...');
   process.exit(1);
 }
@@ -58,6 +59,6 @@ lines.push(
     ? `⚠️ ${regressions.length} of ${all.length} comparison(s) are more than ${REGRESSION_THRESHOLD * 100}% slower than base (marked ⚠️ above).`
     : `No scenario is more than ${REGRESSION_THRESHOLD * 100}% slower than base.`,
   '',
-  `<sub>One operation = a full pipeline of 10,000 chunks (median of ${comparisons[0]!.rounds} interleaved rounds per side, built \`lib/\`). Runs: ${comparisons.map(c => c.node).join(', ')}. Shared CI runners are noisy: treat small deltas as noise and rerun to confirm.</sub>`,
+  `<sub>One operation = a full pipeline of 10,000 chunks (median of ${firstComparison.rounds} interleaved rounds per side, built \`lib/\`). Runs: ${comparisons.map(comparison => comparison.node).join(', ')}. Shared CI runners are noisy: treat small deltas as noise and rerun to confirm.</sub>`,
 );
 console.log(lines.join('\n'));

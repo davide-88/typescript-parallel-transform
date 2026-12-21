@@ -3,47 +3,101 @@ import type { TestContext } from 'node:test';
 import { LinkedListQueue } from '../queue/linked-list-queue.ts';
 import type { Queue } from '../queue/queue.ts';
 
-import { chunk } from './array/chunk.ts';
-
 export type TimedEventNode = { eventTimeout: number; ticksToNextEvent: number };
 
 export type EventsSimulationOptions = {
   eventsDuration: number[];
   maxConcurrency: number;
+  /** Simulate an OrderedParallelTransform instead of a ParallelTransform. */
+  ordered: boolean;
 };
+
+type InflightEvent = { index: number; endTime: number };
+
+/**
+ * Replays the admission logic of ParallelTransform / OrderedParallelTransform
+ * and returns the time at which each event completes, in completion order.
+ *
+ * Both admit a new chunk while fewer than `maxConcurrency` transforms are
+ * unresolved, otherwise they hold the write callback. They differ in when the
+ * held callback is released: ParallelTransform on any completion,
+ * OrderedParallelTransform only once a completion lets results be pushed in
+ * input order.
+ */
+const computeEndTimes = ({
+  eventsDuration,
+  maxConcurrency,
+  ordered,
+}: EventsSimulationOptions): number[] => {
+  const upcoming = eventsDuration.entries();
+  const resolved: boolean[] = [];
+  let inflight: InflightEvent[] = [];
+  let unresolvedCount = 0;
+  let pushedCount = 0;
+  let isWriteHeld = false;
+
+  const admit = (time: number): void => {
+    for (
+      let entry = upcoming.next();
+      entry.done !== true;
+      entry = upcoming.next()
+    ) {
+      const [index, duration] = entry.value;
+      inflight.push({ index, endTime: time + duration });
+      unresolvedCount++;
+      if (unresolvedCount >= maxConcurrency) {
+        isWriteHeld = true;
+        return;
+      }
+    }
+  };
+
+  const endTimes: number[] = [];
+  admit(0);
+  while (inflight.length > 0) {
+    const time = Math.min(...inflight.map(({ endTime }) => endTime));
+    // Timers due at the same time fire in creation order, i.e. input order.
+    const completing = inflight
+      .filter(({ endTime }) => endTime === time)
+      .sort((left, right) => left.index - right.index);
+    inflight = inflight.filter(({ endTime }) => endTime !== time);
+
+    let isReleased = false;
+    for (const { index } of completing) {
+      unresolvedCount--;
+      endTimes.push(time);
+      resolved[index] = true;
+      const pushedBefore = pushedCount;
+      while (resolved[pushedCount] === true) pushedCount++;
+      if (isWriteHeld && (!ordered || pushedCount > pushedBefore)) {
+        isWriteHeld = false;
+        isReleased = true;
+      }
+    }
+    // The stream writes the next chunk asynchronously, after every timer due
+    // at this time has fired.
+    if (isReleased) admit(time);
+  }
+  return endTimes;
+};
+
 export const eventsSimulation = {
-  computeTicksAndTimeouts: ({
-    eventsDuration,
-    maxConcurrency,
-  }: EventsSimulationOptions): Queue<TimedEventNode> => {
+  computeTicksAndTimeouts: (
+    options: EventsSimulationOptions,
+  ): Queue<TimedEventNode> => {
     const queue = new LinkedListQueue<TimedEventNode>();
 
-    //divide eventsDuration into chunks of maxConcurrency
-    const chunks = chunk(eventsDuration, maxConcurrency);
+    const endTimes = new Set(computeEndTimes(options));
 
-    let totalElapsed = 0;
-    for (const chunk of chunks) {
-      const sortedEventsDuration = [...new Set(chunk)].sort(
-        (left, right) => left - right,
-      );
+    // Advance the clock from one end time to the next, so every tick lands
+    // exactly where a call completes.
+    let previous = 0;
+    for (const endTime of [...endTimes].sort((left, right) => left - right)) {
       queue.enqueue({
-        eventTimeout: totalElapsed,
-        ticksToNextEvent: sortedEventsDuration[0],
+        eventTimeout: previous,
+        ticksToNextEvent: endTime - previous,
       });
-      let elapsed = sortedEventsDuration[0] ?? 0;
-      for (
-        let eventIndex = 0;
-        eventIndex < sortedEventsDuration.length - 1;
-        eventIndex++
-      ) {
-        const ticks = sortedEventsDuration[eventIndex + 1] - elapsed;
-        elapsed += ticks;
-        queue.enqueue({
-          eventTimeout: totalElapsed + sortedEventsDuration[eventIndex],
-          ticksToNextEvent: ticks,
-        });
-      }
-      totalElapsed += elapsed;
+      previous = endTime;
     }
 
     return queue;
@@ -51,7 +105,7 @@ export const eventsSimulation = {
   simulate: (
     simulationOptions: EventsSimulationOptions,
     context: TestContext,
-  ) => {
+  ): void => {
     const queue = eventsSimulation.computeTicksAndTimeouts(simulationOptions);
     const first = queue.dequeue();
     if (first === undefined) {

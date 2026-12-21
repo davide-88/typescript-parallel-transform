@@ -107,7 +107,7 @@ export class ParallelTransform extends Transform {
     super._destroy(error, callback);
   }
 
-  _flush(done: TransformCallback) {
+  _flush(done: TransformCallback): void {
     if (this.inflight > 0) {
       // In case _flush is called before all the transforms are done
       // we need to wait for the rest of the transforms to be completed

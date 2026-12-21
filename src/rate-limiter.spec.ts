@@ -223,9 +223,9 @@ describe('Given FixedWindowRateLimiter', () => {
           [Symbol.dispose]() {},
         } as unknown as ReturnType<typeof setInterval>;
       }) as typeof setInterval;
-      globalThis.clearInterval = (() => {
+      globalThis.clearInterval = () => {
         refed = false;
-      }) as typeof clearInterval;
+      };
 
       tick = () => callback();
       isRefed = () => refed;
@@ -333,10 +333,10 @@ describe('Given FixedWindowRateLimiter', () => {
           [Symbol.dispose]() {},
         } as unknown as ReturnType<typeof setInterval>;
       }) as typeof setInterval;
-      globalThis.clearInterval = (() => {
+      globalThis.clearInterval = () => {
         refed = false;
         timerCleared = true;
-      }) as typeof clearInterval;
+      };
 
       tick = () => callback();
       isRefed = () => refed;

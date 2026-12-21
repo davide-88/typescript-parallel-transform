@@ -149,7 +149,58 @@
           {
             "fixStyle": "separate-type-imports"
           }
-        ]
+        ],
+        "typescript/no-floating-promises": [
+          "error",
+          {
+            "allowForKnownSafeCalls": [
+              {
+                "from": "package",
+                "package": "node:test",
+                "name": [
+                  "describe",
+                  "it",
+                  "test",
+                  "suite",
+                  "before",
+                  "after",
+                  "beforeEach",
+                  "afterEach"
+                ]
+              }
+            ]
+          }
+        ],
+        "typescript/await-thenable": "error",
+        "typescript/no-array-delete": "error",
+        "typescript/no-base-to-string": "error",
+        "typescript/no-duplicate-type-constituents": "error",
+        "typescript/no-for-in-array": "error",
+        "typescript/no-implied-eval": "error",
+        "typescript/no-misused-promises": "error",
+        "typescript/no-redundant-type-constituents": "error",
+        "typescript/no-unnecessary-type-assertion": "error",
+        "typescript/no-unsafe-argument": "error",
+        "typescript/no-unsafe-assignment": "error",
+        "typescript/no-unsafe-call": "error",
+        "typescript/no-unsafe-enum-comparison": "error",
+        "typescript/no-unsafe-member-access": "error",
+        "typescript/no-unsafe-return": "error",
+        "typescript/no-unsafe-unary-minus": "error",
+        "typescript/only-throw-error": "error",
+        "typescript/prefer-promise-reject-errors": "error",
+        "typescript/require-await": "error",
+        "typescript/restrict-plus-operands": "error",
+        "typescript/restrict-template-expressions": "error",
+        "typescript/unbound-method": "error",
+        "typescript/explicit-module-boundary-types": "error",
+        "typescript/strict-boolean-expressions": "error"
+      }
+    },
+    {
+      "files": ["**/*.spec.ts"],
+      "rules": {
+        "typescript/require-await": "off"
       }
     }
   ]

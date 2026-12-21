@@ -22,6 +22,17 @@ export const resultContainerFactory = {
  * A parallel transform stream that pushes resolved data
  * in the order the corresponding chunks they originate
  * from were received.
+ *
+ * Results that are ready before the ones preceding them are held in memory
+ * until they can be pushed. To cap that memory at `maxConcurrency` results, a
+ * new chunk is accepted only once a finished transform lets at least one result
+ * be pushed, not as soon as any transform finishes. So a slow chunk holds back
+ * the chunks after it, and the effective concurrency can be lower than
+ * `maxConcurrency` when transform durations vary a lot.
+ *
+ * Known issue: the cap is not exact yet. The number of held results does not
+ * grow with the stream length, but it can exceed `maxConcurrency`.
+ * See https://github.com/davide-88/typescript-parallel-transform/issues/598
  */
 export class OrderedParallelTransform extends ParallelTransform {
   #resultsQueue = new LinkedListQueue<ResultContainer>();

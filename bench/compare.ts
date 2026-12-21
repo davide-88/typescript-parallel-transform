@@ -4,20 +4,14 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 
+import { isMissing } from './is-missing.ts';
 import type { RunResult } from './run.ts';
+import { median } from './stats.ts';
 
 export type Comparison = {
   node: string;
   rounds: number;
   results: { name: string; base: number; head: number; delta: number }[];
-};
-
-const median = (values: number[]): number => {
-  const sorted = [...values].sort((a, b) => a - b);
-  const mid = Math.floor(sorted.length / 2);
-  return sorted.length % 2
-    ? sorted[mid]!
-    : (sorted[mid - 1]! + sorted[mid]!) / 2;
 };
 
 const {
@@ -31,7 +25,7 @@ const {
   },
 });
 
-if (!base || !head || !out) {
+if (isMissing(base) || isMissing(head) || isMissing(out)) {
   console.error(
     'Usage: node bench/compare.ts --base <lib> --head <lib> [--rounds 3] --out <file>',
   );
@@ -71,12 +65,22 @@ for (let round = 0; round < Number(rounds); round++) {
 }
 rmSync(tmp, { recursive: true, force: true });
 
+type Side = keyof typeof samples;
+
+const medianOf = (side: Side, name: string): number => {
+  const values = samples[side].get(name) ?? [];
+  if (values.length === 0) {
+    throw new Error(`No ${side} samples for scenario "${name}"`);
+  }
+  return median(values);
+};
+
 const comparison: Comparison = {
   node: process.version,
   rounds: Number(rounds),
   results: [...samples.head.keys()].map(name => {
-    const baseHz = median(samples.base.get(name) ?? []);
-    const headHz = median(samples.head.get(name) ?? []);
+    const baseHz = medianOf('base', name);
+    const headHz = medianOf('head', name);
     return { name, base: baseHz, head: headHz, delta: headHz / baseHz - 1 };
   }),
 };
