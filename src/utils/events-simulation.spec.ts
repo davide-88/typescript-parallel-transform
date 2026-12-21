@@ -158,6 +158,38 @@ describe('Given eventsSimulation', () => {
           },
         ] satisfies TimedEventNode[],
       },
+      {
+        description:
+          'When input events duration is [3,1,2,5,4,4] and ' +
+          'max concurrency is 2, ' +
+          'it should accumulate the elapsed time across chunks',
+        input: {
+          eventsDuration: [3, 1, 2, 5, 4, 4],
+          maxConcurrency: 2,
+        },
+        expected: [
+          {
+            eventTimeout: 0,
+            ticksToNextEvent: 1,
+          },
+          {
+            eventTimeout: 1,
+            ticksToNextEvent: 2,
+          },
+          {
+            eventTimeout: 3,
+            ticksToNextEvent: 2,
+          },
+          {
+            eventTimeout: 5,
+            ticksToNextEvent: 3,
+          },
+          {
+            eventTimeout: 8,
+            ticksToNextEvent: 4,
+          },
+        ] satisfies TimedEventNode[],
+      },
     ];
     testCases.forEach(({ input, expected, description }) => {
       it(description, () => {

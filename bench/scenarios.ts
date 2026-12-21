@@ -13,10 +13,10 @@ export type Lib = typeof Library;
 export type Scenario = { name: string; fn: () => Promise<void> };
 
 /** The three variants (sync, microtask, sync rate-limited) of one transform style. */
-export type ScenarioGroup = [Scenario, Scenario, Scenario];
+export type ScenarioGroup = readonly [Scenario, Scenario, Scenario];
 
 /** Callback then promisified groups, first unordered then ordered. */
-export type AllScenarios = [
+export type AllScenarios = readonly [
   ...ScenarioGroup,
   ...ScenarioGroup,
   ...ScenarioGroup,
@@ -60,16 +60,18 @@ export const createDiscardingSink = (): Writable =>
 export const runPipeline = (transform: Transform): Promise<void> =>
   pipeline(Readable.from(CHUNKS), transform, createDiscardingSink());
 
-export type StreamOptions = {
-  objectMode: boolean;
+export type ScenarioStreamOptions = Pick<
+  Library.ParallelTransformOptions,
+  'rateLimit'
+> & {
+  objectMode: true;
   ordered: boolean;
-  rateLimit?: typeof RATE_LIMIT;
 };
 
 export const createStreamOptions = (
   ordered: boolean,
   rateLimited: boolean,
-): StreamOptions => ({
+): ScenarioStreamOptions => ({
   objectMode: true,
   ordered,
   ...(rateLimited && { rateLimit: RATE_LIMIT }),

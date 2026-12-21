@@ -6,22 +6,12 @@ import { parseArgs } from 'node:util';
 
 import { isMissing } from './is-missing.ts';
 import type { RunResult } from './run.ts';
+import { median } from './stats.ts';
 
 export type Comparison = {
   node: string;
   rounds: number;
   results: { name: string; base: number; head: number; delta: number }[];
-};
-
-const median = (values: number[]): number => {
-  const sorted = [...values].sort((a, b) => a - b);
-  const mid = Math.floor(sorted.length / 2);
-  const upper = sorted[mid];
-  const lower = sorted.length % 2 === 1 ? upper : sorted[mid - 1];
-  if (upper === undefined || lower === undefined) {
-    throw new Error('Cannot compute the median of an empty list');
-  }
-  return (lower + upper) / 2;
 };
 
 const {
@@ -75,12 +65,22 @@ for (let round = 0; round < Number(rounds); round++) {
 }
 rmSync(tmp, { recursive: true, force: true });
 
+type Side = keyof typeof samples;
+
+const medianOf = (side: Side, name: string): number => {
+  const values = samples[side].get(name) ?? [];
+  if (values.length === 0) {
+    throw new Error(`No ${side} samples for scenario "${name}"`);
+  }
+  return median(values);
+};
+
 const comparison: Comparison = {
   node: process.version,
   rounds: Number(rounds),
   results: [...samples.head.keys()].map(name => {
-    const baseHz = median(samples.base.get(name) ?? []);
-    const headHz = median(samples.head.get(name) ?? []);
+    const baseHz = medianOf('base', name);
+    const headHz = medianOf('head', name);
     return { name, base: baseHz, head: headHz, delta: headHz / baseHz - 1 };
   }),
 };
