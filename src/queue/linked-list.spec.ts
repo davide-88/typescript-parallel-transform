@@ -1,4 +1,4 @@
-import { equal } from 'node:assert/strict';
+import { deepEqual, equal } from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
 import { LinkedListQueue } from './linked-list-queue.ts';
@@ -63,5 +63,20 @@ describe('Given LinkedListQueue', () => {
     queue.enqueue(4);
     equal(queue.size(), 1);
     equal(queue.dequeue(), 4);
+  });
+
+  it('When draining the queue and enqueuing again, it should keep FIFO order', () => {
+    const queue = new LinkedListQueue([1, 2]);
+    equal(queue.dequeue(), 1);
+    equal(queue.dequeue(), 2);
+    equal(queue.dequeue(), undefined);
+
+    queue.enqueue(3);
+    queue.enqueue(4);
+    equal(queue.size(), 2);
+    deepEqual([...queue], [3, 4]);
+    equal(queue.dequeue(), 3);
+    equal(queue.dequeue(), 4);
+    equal(queue.dequeue(), undefined);
   });
 });

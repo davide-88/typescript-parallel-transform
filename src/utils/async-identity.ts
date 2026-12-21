@@ -4,7 +4,6 @@ export class AsyncIdentity<T> {
   #transformCalls: number = 0;
   #concurrentCalls: number = 0;
   #maxConcurrentCalls: number = 0;
-  #timeout: number | undefined = undefined;
   readonly #timeouts: number[];
   constructor(timeouts: number[]) {
     this.#timeouts = timeouts;
@@ -27,7 +26,13 @@ export class AsyncIdentity<T> {
   }
 
   #nextTimeout(): number {
-    this.#timeout = this.#timeouts[this.#transformCalls++];
-    return this.#timeout;
+    const call = this.#transformCalls++;
+    const timeout = this.#timeouts[call];
+    if (timeout === undefined) {
+      throw new Error(
+        `AsyncIdentity: no timeout configured for transform call #${call + 1}`,
+      );
+    }
+    return timeout;
   }
 }

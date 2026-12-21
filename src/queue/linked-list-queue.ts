@@ -22,10 +22,10 @@ export class LinkedListQueue<T> extends Queue<T> {
 
   enqueue(value: T): void {
     const node = new Node(value);
-    if (this.#numberOfNodes === 0) {
+    if (this.#tail === undefined) {
       this.#head = node;
     } else {
-      this.#tail!.next = node;
+      this.#tail.next = node;
     }
     this.#tail = node;
     this.#numberOfNodes++;
@@ -37,6 +37,9 @@ export class LinkedListQueue<T> extends Queue<T> {
     }
     const value = this.#head.value;
     this.#head = this.#head.next;
+    if (this.#head === undefined) {
+      this.#tail = undefined;
+    }
     this.#numberOfNodes--;
     return value;
   }

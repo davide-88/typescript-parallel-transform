@@ -15,7 +15,12 @@ export type Comparison = {
 const median = (values: number[]): number => {
   const sorted = [...values].sort((a, b) => a - b);
   const mid = Math.floor(sorted.length / 2);
-  return sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+  const upper = sorted[mid];
+  const lower = sorted.length % 2 === 1 ? upper : sorted[mid - 1];
+  if (upper === undefined || lower === undefined) {
+    throw new Error('Cannot compute the median of an empty list');
+  }
+  return (lower + upper) / 2;
 };
 
 const {

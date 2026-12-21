@@ -26,24 +26,16 @@ export const eventsSimulation = {
       const sortedEventsDuration = [...new Set(chunk)].sort(
         (left, right) => left - right,
       );
-      queue.enqueue({
-        eventTimeout: totalElapsed,
-        ticksToNextEvent: sortedEventsDuration[0],
-      });
-      let elapsed = sortedEventsDuration[0] ?? 0;
-      for (
-        let eventIndex = 0;
-        eventIndex < sortedEventsDuration.length - 1;
-        eventIndex++
-      ) {
-        const ticks = sortedEventsDuration[eventIndex + 1] - elapsed;
-        elapsed += ticks;
+      // Each event fires when the previous (shorter) one in the chunk completes.
+      let previous = 0;
+      for (const duration of sortedEventsDuration) {
         queue.enqueue({
-          eventTimeout: totalElapsed + sortedEventsDuration[eventIndex],
-          ticksToNextEvent: ticks,
+          eventTimeout: totalElapsed + previous,
+          ticksToNextEvent: duration - previous,
         });
+        previous = duration;
       }
-      totalElapsed += elapsed;
+      totalElapsed += previous;
     }
 
     return queue;

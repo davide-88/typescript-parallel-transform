@@ -245,7 +245,7 @@ describe('Given createCallbackScenarios', () => {
       );
       ok(scenarios.every(({ name }) => name.endsWith('/ordered')));
       await scenarios[0].fn();
-      equal(calls[0].options.ordered, true);
+      equal(calls[0]?.options.ordered, true);
     });
   });
 });
@@ -294,7 +294,7 @@ describe('Given createPromisifiedScenarios', () => {
       );
       ok(scenarios.every(({ name }) => name.endsWith('/ordered')));
       await scenarios[0].fn();
-      equal(calls[0].options.ordered, true);
+      equal(calls[0]?.options.ordered, true);
     });
   });
 });

@@ -12,6 +12,17 @@ export type Lib = typeof Library;
 
 export type Scenario = { name: string; fn: () => Promise<void> };
 
+/** The three variants (sync, microtask, sync rate-limited) of one transform style. */
+export type ScenarioGroup = [Scenario, Scenario, Scenario];
+
+/** Callback then promisified groups, first unordered then ordered. */
+export type AllScenarios = [
+  ...ScenarioGroup,
+  ...ScenarioGroup,
+  ...ScenarioGroup,
+  ...ScenarioGroup,
+];
+
 export const CHUNKS = Array.from({ length: 10_000 }, (_, i) => i);
 
 // Never reached, so the rate limiter's bookkeeping is measured, not its waits.
@@ -80,7 +91,7 @@ const createScenario = (
 export const createCallbackScenarios = (
   { parallelTransform }: Lib,
   ordered: boolean,
-): Scenario[] => {
+): ScenarioGroup => {
   const plain = createStreamOptions(ordered, false);
   const rateLimited = createStreamOptions(ordered, true);
   return [
@@ -99,7 +110,7 @@ export const createCallbackScenarios = (
 export const createPromisifiedScenarios = (
   { promisifiedParallelTransform }: Lib,
   ordered: boolean,
-): Scenario[] => {
+): ScenarioGroup => {
   const plain = createStreamOptions(ordered, false);
   const rateLimited = createStreamOptions(ordered, true);
   return [
@@ -118,8 +129,9 @@ export const createPromisifiedScenarios = (
   ];
 };
 
-export const createScenarios = (lib: Lib): Scenario[] =>
-  [false, true].flatMap(ordered => [
-    ...createCallbackScenarios(lib, ordered),
-    ...createPromisifiedScenarios(lib, ordered),
-  ]);
+export const createScenarios = (lib: Lib): AllScenarios => [
+  ...createCallbackScenarios(lib, false),
+  ...createPromisifiedScenarios(lib, false),
+  ...createCallbackScenarios(lib, true),
+  ...createPromisifiedScenarios(lib, true),
+];
