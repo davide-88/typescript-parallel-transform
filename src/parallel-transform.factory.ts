@@ -1,14 +1,20 @@
 import type { TransformCallback } from 'node:stream';
 
-import { OrderedParallelTransform } from './ordered-parallel-transform.ts';
+import {
+  OrderedParallelTransform,
+  type OrderedMode,
+} from './ordered-parallel-transform.ts';
 import {
   ParallelTransform,
   type ParallelTransformOptions,
 } from './parallel-transform.ts';
 
-export type CreateParallelTransformOptions = ParallelTransformOptions & {
-  ordered: boolean;
-};
+/** `orderedMode` only applies to (and is only accepted for) ordered transforms. */
+export type OrderingOptions =
+  { ordered: false } | { ordered: true; orderedMode?: OrderedMode };
+
+export type CreateParallelTransformOptions = ParallelTransformOptions &
+  OrderingOptions;
 
 export interface AsyncTransform<Input, Output> {
   (input: Input, encoding: BufferEncoding): Promise<Output>;
@@ -23,9 +29,7 @@ export type CreatePromisifiedParallelTransformOptions<Input, Output> = Omit<
   'transform'
 > & {
   transform: AsyncTransform<Input, Output> | SyncTransform<Input, Output>;
-} & {
-  ordered: boolean;
-};
+} & OrderingOptions;
 
 export const parallelTransform = ({
   ordered,

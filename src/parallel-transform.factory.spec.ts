@@ -4,6 +4,7 @@ import { pipeline } from 'node:stream/promises';
 import { describe, it } from 'node:test';
 
 import {
+  ORDERED_MODE,
   OrderedParallelTransform,
   ParallelTransform,
   parallelTransform,
@@ -39,8 +40,42 @@ describe('Given parallelTransform factory', () => {
       ok(transform instanceof OrderedParallelTransform);
       equal(transform.maxConcurrency, 16);
       equal(transform.rateLimit, undefined);
+      equal(transform.orderedMode, ORDERED_MODE.CONSTANT_MEMORY);
       await pipeline(Readable.from([1, 2, 3]), transform, collect(result));
       deepEqual(result, [2, 4, 6]);
+    });
+
+    it('should pass orderedMode to the OrderedParallelTransform', () => {
+      const transform = parallelTransform({
+        objectMode: true,
+        ordered: true,
+        orderedMode: ORDERED_MODE.CONSTANT_INFLIGHT,
+      });
+      ok(transform instanceof OrderedParallelTransform);
+      equal(transform.orderedMode, ORDERED_MODE.CONSTANT_INFLIGHT);
+    });
+  });
+
+  describe('When ordered is only known at runtime', () => {
+    // Type-level check: a plain boolean is still accepted without orderedMode.
+    const create = (ordered: boolean) =>
+      parallelTransform({ objectMode: true, ordered });
+
+    it('should create the matching transform', () => {
+      ok(create(true) instanceof OrderedParallelTransform);
+      ok(!(create(false) instanceof OrderedParallelTransform));
+    });
+  });
+
+  describe('When orderedMode is passed with ordered false', () => {
+    it('should be rejected by the type checker', () => {
+      const transform = parallelTransform({
+        objectMode: true,
+        ordered: false,
+        // @ts-expect-error: orderedMode only applies to ordered transforms
+        orderedMode: ORDERED_MODE.CONSTANT_INFLIGHT,
+      });
+      ok(!(transform instanceof OrderedParallelTransform));
     });
   });
 });
@@ -173,6 +208,30 @@ describe('Given promisifiedParallelTransform factory', () => {
       ok(transform instanceof OrderedParallelTransform);
       await pipeline(Readable.from([1, 2, 3]), transform, collect(result));
       deepEqual(result, [2, 4, 6]);
+    });
+
+    it('should pass orderedMode to the OrderedParallelTransform', () => {
+      const transform = promisifiedParallelTransform<number, number>({
+        objectMode: true,
+        ordered: true,
+        orderedMode: ORDERED_MODE.CONSTANT_INFLIGHT,
+        transform: (chunk: number) => chunk * 2,
+      });
+      ok(transform instanceof OrderedParallelTransform);
+      equal(transform.orderedMode, ORDERED_MODE.CONSTANT_INFLIGHT);
+    });
+  });
+
+  describe('When orderedMode is passed with ordered false', () => {
+    it('should be rejected by the type checker', () => {
+      const transform = promisifiedParallelTransform<number, number>({
+        objectMode: true,
+        ordered: false,
+        // @ts-expect-error: orderedMode only applies to ordered transforms
+        orderedMode: ORDERED_MODE.CONSTANT_INFLIGHT,
+        transform: (chunk: number) => chunk * 2,
+      });
+      ok(!(transform instanceof OrderedParallelTransform));
     });
   });
 });
