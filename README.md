@@ -79,11 +79,11 @@ has to be held in an internal queue until they are ready too. If a new chunk
 were accepted every time a transform finished, a single slow chunk followed by
 many fast ones would make that queue grow with the length of the stream.
 
-To keep memory bounded, `OrderedParallelTransform` is designed to cap the number
-of results it holds at `maxConcurrency`: it accepts a new chunk only once a
-finished transform lets at least one result be pushed in order. A fast transform
-that finishes before a slower one received earlier therefore does not free its
-slot right away:
+To keep memory bounded, by default `OrderedParallelTransform` counts both
+running transforms and results waiting to be pushed toward `maxConcurrency`, so
+it never holds more than `maxConcurrency` results. A fast transform that
+finishes before a slower one received earlier therefore does not free its slot
+until its result is pushed:
 
 ```
 maxConcurrency: 2, transform durations: 1000ms, 200ms, 100ms
@@ -96,10 +96,31 @@ As a result, when transform durations vary a lot, the effective concurrency can
 be lower than `maxConcurrency`, and the total time longer than with
 `ParallelTransform`.
 
-> **Known issue:** the cap is currently not exact. The number of held results
-> does not grow with the length of the stream, but it can exceed
-> `maxConcurrency`. See
-> [#598](https://github.com/davide-88/typescript-parallel-transform/issues/598).
+#### orderedMode
+
+The `orderedMode` option chooses what `maxConcurrency` limits:
+
+| `orderedMode`                            | Counts toward `maxConcurrency`                    | Memory                                                   | Throughput                                |
+| ---------------------------------------- | ------------------------------------------------- | -------------------------------------------------------- | ----------------------------------------- |
+| `ORDERED_MODE.CONSTANT_MEMORY` (default) | running transforms + results waiting to be pushed | at most `maxConcurrency` results                         | lower when transform durations vary a lot |
+| `ORDERED_MODE.CONSTANT_INFLIGHT`         | running transforms only                           | grows with the stream when an early chunk is much slower | `maxConcurrency` transforms keep running  |
+
+Use `CONSTANT_INFLIGHT` only when results are small or the input is short, so
+the results waiting behind a slow chunk fit in memory:
+
+```ts
+import {
+  ORDERED_MODE,
+  OrderedParallelTransform,
+} from '@dvd-88/typescript-parallel-transform';
+
+new OrderedParallelTransform({
+  objectMode: true,
+  maxConcurrency: 16,
+  orderedMode: ORDERED_MODE.CONSTANT_INFLIGHT,
+  transform: (chunk, _, done) => done(null, chunk),
+});
+```
 
 ### Rate-limited ParallelTransform
 
@@ -123,6 +144,9 @@ Result: [
 The elapsed time is around 3 seconds because the rate limiter allows only 3
 items per 1-second window. With 10 items and each taking 100ms to process, the
 throughput is gate-kept by the rate limit rather than the concurrency limit.
+
+While a chunk waits for the next window, no new chunk is accepted, so
+backpressure reaches the source instead of chunks piling up in the rate limiter.
 
 ### Rate-limited OrderedParallelTransform
 
@@ -155,7 +179,9 @@ npx tsx src/examples/parallel-transform-factory.ts --ordered
 ```
 
 Since we selected the ordered parallel transform implementation by passing the
-`---ordered` parameter, the output will be similar to the ordered example:
+`---ordered` parameter, the output will be similar to the ordered example. With
+`ordered: true`, the factories also accept [`orderedMode`](#orderedmode);
+passing it with `ordered: false` is a type error.
 
 ```
 Elapsed time: 1007.248033ms

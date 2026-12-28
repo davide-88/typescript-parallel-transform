@@ -1,4 +1,9 @@
-export { OrderedParallelTransform } from './ordered-parallel-transform.ts';
+export {
+  ORDERED_MODE,
+  OrderedParallelTransform,
+  type OrderedMode,
+  type OrderedParallelTransformOptions,
+} from './ordered-parallel-transform.ts';
 export {
   ParallelTransform,
   type ParallelTransformOptions,
@@ -7,4 +12,5 @@ export { type RateLimitOptions } from './rate-limiter.ts';
 export {
   parallelTransform,
   promisifiedParallelTransform,
+  type OrderingOptions,
 } from './parallel-transform.factory.ts';

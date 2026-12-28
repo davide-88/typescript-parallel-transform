@@ -1,9 +1,13 @@
 import { deepEqual, equal, ok } from 'node:assert/strict';
 import { Readable, type TransformCallback } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
-import { describe, it } from 'node:test';
+import { describe, it, type TestContext } from 'node:test';
 
-import { OrderedParallelTransform } from './ordered-parallel-transform.ts';
+import {
+  ORDERED_MODE,
+  OrderedParallelTransform,
+  type OrderedMode,
+} from './ordered-parallel-transform.ts';
 import { AsyncIdentity } from './utils/async-identity.ts';
 import { eventsSimulation } from './utils/events-simulation.ts';
 import { collect } from './utils/stream/collect.ts';
@@ -255,7 +259,8 @@ describe('Given OrderedParallelTransform', () => {
   });
 
   describe('When creating a new instance in an asynchronous pipeline of objects', () => {
-    const testCases = [
+    // Built per run: the Readable inputs can only be consumed once.
+    const createTestCases = () => [
       {
         description:
           'When input is an empty array, it should return an empty array',
@@ -509,51 +514,147 @@ describe('Given OrderedParallelTransform', () => {
       },
     ];
 
-    for (const {
-      input,
-      expected,
-      description,
-      eventsDuration,
-      maxConcurrency = 16,
-    } of testCases) {
-      it(description, async context => {
-        const result: never[] = [];
-        const asyncTransform = new AsyncIdentity(eventsDuration);
-        const transformMock = context.mock.method(asyncTransform, 'transform');
-        const flushMock = context.mock.fn((done: TransformCallback) => done());
-        context.mock.timers.enable({ apis: ['setTimeout'] });
-        const pipelinePromise = pipeline(
+    for (const orderedMode of Object.values(ORDERED_MODE)) {
+      describe(`When orderedMode is ${orderedMode}`, () => {
+        for (const {
           input,
-          new OrderedParallelTransform({
-            objectMode: true,
-            maxConcurrency,
-            transform: (
-              chunk: number,
-              bufferEncoding: BufferEncoding,
-              done: TransformCallback,
-            ) => {
-              asyncTransform.transform(chunk, bufferEncoding, done);
-            },
-            flush: flushMock,
-          }),
-          collect(result),
-        );
-        eventsSimulation.simulate(
-          { eventsDuration, maxConcurrency, ordered: true },
-          context,
-        );
-        await pipelinePromise;
-        deepEqual(result, expected.result);
-        equal(transformMock.mock.callCount(), expected.transform.callCount);
-        equal(flushMock.mock.callCount(), 1);
-        ok(
-          asyncTransform.getMaxConcurrentCalls() <= maxConcurrency,
-          `measured max concurrency ${asyncTransform.getMaxConcurrentCalls()} when ${
-            maxConcurrency
-          } was expected`,
-        );
-        context.mock.timers.reset();
+          expected,
+          description,
+          eventsDuration,
+          maxConcurrency = 16,
+        } of createTestCases()) {
+          it(description, async context => {
+            const result: never[] = [];
+            const asyncTransform = new AsyncIdentity(eventsDuration);
+            const transformMock = context.mock.method(
+              asyncTransform,
+              'transform',
+            );
+            const flushMock = context.mock.fn((done: TransformCallback) =>
+              done(),
+            );
+            context.mock.timers.enable({ apis: ['setTimeout'] });
+            const pipelinePromise = pipeline(
+              input,
+              new OrderedParallelTransform({
+                objectMode: true,
+                maxConcurrency,
+                orderedMode,
+                transform: (
+                  chunk: number,
+                  bufferEncoding: BufferEncoding,
+                  done: TransformCallback,
+                ) => {
+                  asyncTransform.transform(chunk, bufferEncoding, done);
+                },
+                flush: flushMock,
+              }),
+              collect(result),
+            );
+            eventsSimulation.simulate(
+              { eventsDuration, maxConcurrency, ordered: true, orderedMode },
+              context,
+            );
+            await pipelinePromise;
+            deepEqual(result, expected.result);
+            equal(transformMock.mock.callCount(), expected.transform.callCount);
+            equal(flushMock.mock.callCount(), 1);
+            ok(
+              asyncTransform.getMaxConcurrentCalls() <= maxConcurrency,
+              `measured max concurrency ${asyncTransform.getMaxConcurrentCalls()} when ${
+                maxConcurrency
+              } was expected`,
+            );
+            context.mock.timers.reset();
+          });
+        }
       });
     }
+  });
+});
+
+/**
+ * Runs `eventsDuration.length` chunks through an OrderedParallelTransform and
+ * measures the most results it held at once: transforms started but whose
+ * result has not been pushed yet.
+ */
+const measureHeldResults = async (
+  context: TestContext,
+  eventsDuration: number[],
+  maxConcurrency: number,
+  orderedMode: OrderedMode,
+): Promise<{ maxHeld: number; result: number[] }> => {
+  const result: number[] = [];
+  const asyncTransform = new AsyncIdentity<number>(eventsDuration);
+  let startedCount = 0;
+  let maxHeld = 0;
+  context.mock.timers.enable({ apis: ['setTimeout'] });
+  const stream = new OrderedParallelTransform({
+    objectMode: true,
+    maxConcurrency,
+    orderedMode,
+    transform: (
+      chunk: number,
+      bufferEncoding: BufferEncoding,
+      done: TransformCallback,
+    ) => {
+      startedCount++;
+      maxHeld = Math.max(maxHeld, startedCount - pushMock.mock.callCount());
+      asyncTransform.transform(chunk, bufferEncoding, done);
+    },
+  });
+  const pushMock = context.mock.method(stream, 'push');
+  const pipelinePromise = pipeline(
+    Readable.from(eventsDuration.map((_, index) => index)),
+    stream,
+    collect(result),
+  );
+  eventsSimulation.simulate(
+    { eventsDuration, maxConcurrency, ordered: true, orderedMode },
+    context,
+  );
+  await pipelinePromise;
+  context.mock.timers.reset();
+  return { maxHeld, result };
+};
+
+describe('Given OrderedParallelTransform orderedMode', () => {
+  it('should default to constant memory', () => {
+    equal(
+      new OrderedParallelTransform({ objectMode: true }).orderedMode,
+      ORDERED_MODE.CONSTANT_MEMORY,
+    );
+  });
+
+  describe('When orderedMode is constant memory', () => {
+    it('should hold at most maxConcurrency results, waiting ones included', async context => {
+      // #2 finishes first but waits for #0 and #1: it still takes a slot.
+      const { maxHeld, result } = await measureHeldResults(
+        context,
+        [5, 10, 1, 10, 10],
+        3,
+        ORDERED_MODE.CONSTANT_MEMORY,
+      );
+      equal(maxHeld, 3);
+      deepEqual(result, [0, 1, 2, 3, 4]);
+    });
+  });
+
+  describe('When orderedMode is constant inflight', () => {
+    it('should keep maxConcurrency transforms running and hold every waiting result', async context => {
+      // A slow first chunk: the fast ones keep running and their results pile up.
+      const eventsDuration = [100, ...Array.from({ length: 10 }, () => 1)];
+      const { maxHeld, result } = await measureHeldResults(
+        context,
+        eventsDuration,
+        2,
+        ORDERED_MODE.CONSTANT_INFLIGHT,
+      );
+      equal(maxHeld, 11);
+      deepEqual(
+        result,
+        eventsDuration.map((_, index) => index),
+      );
+    });
   });
 });

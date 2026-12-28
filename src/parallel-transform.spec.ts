@@ -86,6 +86,38 @@ describe('Given ParallelTransform with rateLimit', () => {
     deepEqual(callTimestamps, [0, 0, 1000, 1000, 2000, 2000]);
     deepEqual(result.sort(), [1, 2, 3, 4, 5, 6]);
   });
+
+  it('should not accept a new chunk while one is waiting for the rate limiter', async context => {
+    context.mock.timers.enable({ apis: ['setInterval'] });
+    const result: number[] = [];
+    const stream = new ParallelTransform({
+      objectMode: true,
+      maxConcurrency: 4,
+      rateLimit: { maxPerWindow: 1 },
+      transform: (chunk: number, _: BufferEncoding, done: TransformCallback) =>
+        done(null, chunk),
+    });
+    const transformMock = context.mock.method(stream, '_transform');
+
+    const pipelinePromise = pipeline(
+      Readable.from([1, 2, 3]),
+      stream,
+      collect(result),
+    );
+
+    // Chunk 1 runs; chunk 2 waits for the next window and holds back chunk 3,
+    // even though maxConcurrency would allow it in.
+    await new Promise(resolve => setImmediate(resolve));
+    equal(transformMock.mock.callCount(), 2);
+
+    context.mock.timers.tick(1000);
+    await new Promise(resolve => setImmediate(resolve));
+    context.mock.timers.tick(1000);
+
+    await pipelinePromise;
+    equal(transformMock.mock.callCount(), 3);
+    deepEqual(result, [1, 2, 3]);
+  });
 });
 
 describe('Given ParallelTransform _destroy', () => {

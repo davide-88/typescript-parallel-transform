@@ -1,5 +1,9 @@
 import type { TestContext } from 'node:test';
 
+import {
+  ORDERED_MODE,
+  type OrderedMode,
+} from '../ordered-parallel-transform.ts';
 import { LinkedListQueue } from '../queue/linked-list-queue.ts';
 import type { Queue } from '../queue/queue.ts';
 
@@ -8,9 +12,11 @@ export type TimedEventNode = { eventTimeout: number; ticksToNextEvent: number };
 export type EventsSimulationOptions = {
   eventsDuration: number[];
   maxConcurrency: number;
+} & (
+  | { ordered: false }
   /** Simulate an OrderedParallelTransform instead of a ParallelTransform. */
-  ordered: boolean;
-};
+  | { ordered: true; orderedMode: OrderedMode }
+);
 
 type InflightEvent = { index: number; endTime: number };
 
@@ -18,24 +24,31 @@ type InflightEvent = { index: number; endTime: number };
  * Replays the admission logic of ParallelTransform / OrderedParallelTransform
  * and returns the time at which each event completes, in completion order.
  *
- * Both admit a new chunk while fewer than `maxConcurrency` transforms are
- * unresolved, otherwise they hold the write callback. They differ in when the
- * held callback is released: ParallelTransform on any completion,
- * OrderedParallelTransform only once a completion lets results be pushed in
- * input order.
+ * Mirrors `isReadyForNextChunk()`: a chunk is accepted while fewer than
+ * `maxConcurrency` are held, otherwise the write callback is held until a
+ * completion makes room. What counts as held depends on the transform:
+ * unfinished transforms, plus results waiting to be pushed in
+ * `ORDERED_MODE.CONSTANT_MEMORY`.
  */
-const computeEndTimes = ({
-  eventsDuration,
-  maxConcurrency,
-  ordered,
-}: EventsSimulationOptions): number[] => {
+const computeEndTimes = (options: EventsSimulationOptions): number[] => {
+  const { eventsDuration, maxConcurrency } = options;
+  const countsWaitingResults =
+    options.ordered && options.orderedMode === ORDERED_MODE.CONSTANT_MEMORY;
   const upcoming = eventsDuration.entries();
   const resolved: boolean[] = [];
   let inflight: InflightEvent[] = [];
+  let startedCount = 0;
   let unresolvedCount = 0;
   let pushedCount = 0;
-  let isWriteHeld = false;
 
+  const isReadyForNextChunk = (): boolean => {
+    const heldCount = countsWaitingResults
+      ? startedCount - pushedCount
+      : unresolvedCount;
+    return heldCount < maxConcurrency;
+  };
+
+  /** Accepts chunks until the stream is no longer ready for the next one. */
   const admit = (time: number): void => {
     for (
       let entry = upcoming.next();
@@ -44,11 +57,9 @@ const computeEndTimes = ({
     ) {
       const [index, duration] = entry.value;
       inflight.push({ index, endTime: time + duration });
+      startedCount++;
       unresolvedCount++;
-      if (unresolvedCount >= maxConcurrency) {
-        isWriteHeld = true;
-        return;
-      }
+      if (!isReadyForNextChunk()) return;
     }
   };
 
@@ -62,21 +73,18 @@ const computeEndTimes = ({
       .sort((left, right) => left.index - right.index);
     inflight = inflight.filter(({ endTime }) => endTime !== time);
 
-    let isReleased = false;
     for (const { index } of completing) {
       unresolvedCount--;
       endTimes.push(time);
       resolved[index] = true;
-      const pushedBefore = pushedCount;
+      // Results are pushed in input order, as soon as all earlier ones are.
       while (resolved[pushedCount] === true) pushedCount++;
-      if (isWriteHeld && (!ordered || pushedCount > pushedBefore)) {
-        isWriteHeld = false;
-        isReleased = true;
-      }
     }
-    // The stream writes the next chunk asynchronously, after every timer due
-    // at this time has fired.
-    if (isReleased) admit(time);
+    // A released write callback makes the stream write the next chunk
+    // asynchronously, after every timer due at this time has fired. Counts
+    // only go down during completions, so being ready now means a completion
+    // released the callback.
+    if (isReadyForNextChunk()) admit(time);
   }
   return endTimes;
 };
